@@ -2,6 +2,14 @@
 
 Un site qui classe les cols de vélo selon un score calculé tranche par tranche, avec des réglages modifiables. Il fonctionne entièrement dans le navigateur : pas de serveur, pas de base de données, hébergement gratuit avec GitHub Pages.
 
+## Ouvrir le site
+
+**👉 [https://black-buzzard.github.io/classement-cols/](https://black-buzzard.github.io/classement-cols/)**
+
+Cliquez sur ce lien, ou copiez l'adresse dans un navigateur, sur ordinateur comme sur téléphone. Il n'y a rien à installer.
+
+Si le dépôt change de propriétaire, l'adresse devient `https://nouveau-pseudo.github.io/classement-cols/` : pensez à mettre ce lien à jour.
+
 ## Le score
 
 Chaque col est découpé en tranches de longueur fixe (50 m par défaut). Le score du col est la **somme des scores de ses tranches** :
