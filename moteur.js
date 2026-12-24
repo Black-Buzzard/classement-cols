@@ -69,7 +69,7 @@ function calculerClassement(config, cols) {
       const profil = reechantillonner(...lisser(col.d, col.z, config.profil.lissage), config.profil.pas), tranches = detailTranches(profil, config.score);
       let denivele = 0; for (let i = 1; i < profil[1].length; i++) denivele += Math.max(0, profil[1][i] - profil[1][i - 1]);
       resultat.push({nom:col.nom, score:arrondi(tranches.reduce((s, t) => s + t.score, 0), 2), distance_km:arrondi(col.d.at(-1) / 1000, 2),
-        denivele_positif_m:Math.round(denivele), pente_max_pct:arrondi(Math.max(...tranches.map(t => t.pente)), 2), altitudes:col.source, perso:!!col.perso, profil, tranches});
+        denivele_positif_m:Math.round(denivele), pente_max_pct:arrondi(Math.max(...tranches.map(t => t.pente)), 2), altitudes:col.source, perso:!!col.perso, trace:traceValide(col.trace), profil, tranches});
     } catch (e) { messages.push(`Erreur sur ${col.nom} : ${e.message}`); }
   }
   resultat.sort((a, b) => b.score - a.score);
@@ -94,6 +94,24 @@ function distance([la1, lo1], [la2, lo2]) {
   const r = Math.PI / 180, dy = (la2 - la1) * r, dx = (lo2 - lo1) * r * Math.cos((la1 + la2) / 2 * r);
   return 6371000 * Math.hypot(dx, dy);
 }
+
+// Garde les seuls points utiles au dessin du tracé : aucun ne s'écarte de plus de « tolerance » mètres (Douglas-Peucker).
+function simplifierTrace(points, tolerance = 10) {
+  const k = 6371000 * Math.PI / 180, kx = k * Math.cos(points[0][0] * Math.PI / 180), q = points.map(([la, lo]) => [lo * kx, la * k]);
+  const garder = new Set([0, points.length - 1]), pile = [[0, points.length - 1]];
+  while (pile.length) {
+    const [i, j] = pile.pop(), dx = q[j][0] - q[i][0], dy = q[j][1] - q[i][1], l2 = Math.max(dx * dx + dy * dy, 1e-9);
+    let pire = tolerance, choix = 0;
+    for (let n = i + 1; n < j; n++) {
+      const px = q[n][0] - q[i][0], py = q[n][1] - q[i][1], t = Math.min(1, Math.max(0, (px * dx + py * dy) / l2)), e = Math.hypot(px - t * dx, py - t * dy);
+      if (e > pire) { pire = e; choix = n; }
+    }
+    if (choix) { garder.add(choix); pile.push([i, choix], [choix, j]); }
+  }
+  return [...garder].sort((a, b) => a - b).map(i => [arrondi(points[i][0], 5), arrondi(points[i][1], 5)]);
+}
+// Les cols ajoutés avant la carte n'ont pas de tracé : ils restent classés, mais absents de la carte.
+const traceValide = t => Array.isArray(t) && t.length > 1 && t.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) ? t : null;
 
 const simplifier = nom => nom.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
 
@@ -236,7 +254,7 @@ async function tracerItineraire(liste) {
   else if (haut - z.at(-1) > 20) avertissements.push(`La route monte ${Math.round(haut - z.at(-1))} m plus haut que l'arrivée.`);
   if (descente > 100) avertissements.push(`La route descend de ${Math.round(descente)} m au total : vérifiez le départ et le trajet.`);
   const ez = interp(d, g, z), resultat = {trace:d.map((_, i) => [lat[i], lon[i], ez[i]]), distance_km:d.at(-1) / 1000, denivele_m:montee,
-    altitude_depart:z[0], altitude_arrivee:z.at(-1), avertissements, par_velo:parVelo, col:{L:g.at(-1), z:z.map(v => arrondi(v, 2))}};
+    altitude_depart:z[0], altitude_arrivee:z.at(-1), avertissements, par_velo:parVelo, col:{L:g.at(-1), z:z.map(v => arrondi(v, 2)), trace:simplifierTrace(lat.map((v, i) => [v, lon[i]]))}};
   itineraires.set(cle, resultat);
   return resultat;
 }
@@ -271,7 +289,7 @@ function tousLesCols({avecMasques = false} = {}) {
 
 // Fichier donnees.js du classement tel qu'il est affiché : à déposer sur GitHub pour mettre le site à jour.
 function exporter(config) {
-  const caches = masques(), cols = [...DONNEES.cols.filter(c => !caches.has(c.nom)), ...mesCols()].map(({nom, source, L, d, z}) => ({nom, source, ...(d ? {d} : {L}), z}));
+  const caches = masques(), cols = [...DONNEES.cols.filter(c => !caches.has(c.nom)), ...mesCols()].map(({nom, source, L, d, z, trace}) => ({nom, source, ...(d ? {d} : {L}), z, ...(traceValide(trace) ? {trace} : {})}));
   const donnees = {date:new Date().toISOString().slice(0, 10), config:{score:config.score, profil:config.profil}, cols};
   return `// Classement publié sur le site. Créé avec le bouton « Télécharger pour publier ».\nwindow.DONNEES = ${JSON.stringify(donnees)};\n`;
 }

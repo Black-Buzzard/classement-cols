@@ -75,10 +75,13 @@ dialog::backdrop { background:#0008 }
 .lieux:empty { display:none } .lieux button { border:0; border-radius:0; text-align:left; padding:7px 10px } .lieux button:hover { background:var(--page) }
 .lieux p { padding:7px 10px } fieldset { border:0; padding:0; margin:0 0 14px } fieldset label { margin-right:12px; white-space:nowrap }
 #carte { height:440px; border-radius:8px; border:1px solid var(--trait); background:var(--page); z-index:0 }
+#carte-cols { height:460px; margin-top:12px; border-radius:8px; border:1px solid var(--trait); background:var(--page); z-index:0; display:grid; place-items:center }
+.repere { text-align:center; border-radius:50%; background:#1757ac; color:#fff; border:2px solid #fff; box-shadow:0 1px 4px #0006; font:600 12px/20px system-ui }
+.repere.choisi { background:#c2185b }
 .actions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap }
 footer { margin:28px 0 8px; line-height:1.6 } footer a { color:inherit }
 [hidden] { display:none !important }
-@media (max-width:800px) { .page { display:block } aside { position:static; height:auto; border-right:0 } main { padding:18px } .creation { grid-template-columns:minmax(0,1fr) } #carte { height:300px } }
+@media (max-width:800px) { .page { display:block } aside { position:static; height:auto; border-right:0 } main { padding:18px } .creation { grid-template-columns:minmax(0,1fr) } #carte { height:300px } #carte-cols { height:340px } }
 </style>
 </head>
 <body>
@@ -107,6 +110,14 @@ footer { margin:28px 0 8px; line-height:1.6 } footer a { color:inherit }
   <div class="carte defile" id="classement" hidden>
     <table><thead><tr><th>Rang</th><th class="g">Col</th><th class="g">Score</th><th>Distance</th><th>Dénivelé</th><th>Pente max</th><th class="g">Ajouté par</th></tr></thead><tbody></tbody></table>
   </div>
+  <section class="carte" id="situation" hidden>
+    <div class="entete">
+      <div><h2>Où sont les cols</h2><p class="discret">Chaque numéro est le rang du col, placé au sommet. Cliquez sur un col pour le choisir.</p></div>
+      <div class="actions" style="margin:0"><button id="voir-france">Toute la France</button><button id="voir-tous">Tous les cols</button><button id="voir-col">Zoomer sur le col choisi</button></div>
+    </div>
+    <div id="carte-cols"></div>
+    <p class="discret" id="sans-trace" style="margin-top:8px" hidden></p>
+  </section>
   <section class="carte" id="detail" hidden>
     <div class="entete"><h2></h2><button class="supprimer" id="supprimer">Supprimer ce col</button></div>
     <p class="discret" id="soustitre"></p>
@@ -223,10 +234,43 @@ function afficher() {
     const score = el('td', null, 'g'), boite = el('div', null, 'score'), zone = el('div'), barre = el('div', null, 'barre');
     barre.style.width = c.score / max * 100 + '%'; zone.append(barre); const v = el('span', nb(c.score, 2)); v.style.textAlign = 'right'; boite.append(zone, v); score.append(boite);
     tr.append(el('td', i + 1), nom, score, el('td', nb(c.distance_km, 2) + ' km'), el('td', nb(c.denivele_positif_m) + ' m'), el('td', nb(c.pente_max_pct, 2) + ' %'), el('td', c.perso ? 'Vous' : 'Classement', 'g'));
-    tr.onclick = () => { if (choisi !== c.nom) tranche = null; choisi = c.nom; afficher(); document.querySelector('tr.choisi button')?.focus({preventScroll:true}); };
+    tr.onclick = () => { choisir(c.nom); document.querySelector('tr.choisi button')?.focus({preventScroll:true}); };
     return tr;
   }));
-  detail();
+  situer(); detail();
+}
+
+function choisir(nom) { if (choisi !== nom) tranche = null; choisi = nom; afficher(); }
+
+// --- Carte de tous les cols ---
+const FRANCE = [[41.3, -5.2], [51.1, 9.6]];
+let carteCols = null, coucheCols, carteEnEchec = false;
+
+async function situer() {
+  const {cols} = donnees, sans = cols.filter(c => !c.trace).map(c => `« ${c.nom.replaceAll('_', ' ')} »`);
+  $('#situation').hidden = !cols.length; if (!cols.length) return;
+  $('#sans-trace').hidden = !sans.length;
+  $('#sans-trace').textContent = `Absent de la carte, car ajouté avant qu'elle existe : ${sans.join(', ')}. Pour l'afficher, supprimez-le puis ajoutez-le à nouveau.`;
+  $('#voir-col').disabled = !cols.find(c => c.nom === choisi)?.trace;
+  if (carteEnEchec) return;
+  if (!carteCols) {
+    try { await chargerCarte(); } catch { carteEnEchec = true; $('#carte-cols').textContent = 'Carte indisponible sans connexion.'; return; }
+    if (!carteCols) {
+      // La molette fait défiler la page tant qu'on n'a pas cliqué sur la carte.
+      carteCols = L.map('carte-cols', {scrollWheelZoom:false, zoomSnap:.25}).fitBounds(FRANCE); fondIGN().addTo(carteCols);
+      coucheCols = L.layerGroup().addTo(carteCols);
+      carteCols.on('click', () => carteCols.scrollWheelZoom.enable()); $('#carte-cols').onmouseleave = () => carteCols.scrollWheelZoom.disable();
+    }
+  }
+  carteCols.invalidateSize(); coucheCols.clearLayers();
+  donnees.cols.forEach((c, i) => {
+    if (!c.trace) return;
+    const actif = c.nom === choisi, nom = c.nom.replaceAll('_', ' '), info = () => { const d = el('div'); d.append(el('strong', `${i + 1}. ${nom}`), el('div', `Score ${nb(c.score, 2)} · ${nb(c.distance_km, 2)} km · ${nb(c.denivele_positif_m)} m`)); return d; };
+    const ligne = L.polyline(c.trace, {color:actif ? '#c2185b' : '#1757ac', weight:actif ? 5 : 4, opacity:.9, bubblingMouseEvents:false}).addTo(coucheCols);
+    const repere = L.marker(c.trace.at(-1), {alt:`${i + 1}. ${nom}`, zIndexOffset:actif ? 1000 : -10 * i, riseOnHover:true, icon:L.divIcon({className:'repere' + (actif ? ' choisi' : ''), iconSize:[24, 24], html:String(i + 1)})}).addTo(coucheCols);
+    for (const o of [ligne, repere]) o.bindTooltip(info(), {sticky:o === ligne, direction:'top'}).on('click', () => choisir(c.nom));
+  });
+  coucheCols.eachLayer(o => { if (o.options.color === '#c2185b') o.bringToFront(); });
 }
 
 async function supprimer() {
@@ -311,14 +355,17 @@ function expliquer(col, i) {
 let carte = null, couche, pts, apercuNo = 0, nomAuto = '';
 const NOMS = {depart:'Départ', sommet:'Sommet', etape:'Étape'};
 
-// Leaflet n'est chargé qu'à l'ouverture : le reste de l'app marche sans connexion.
+// Leaflet est chargé à part, une seule fois : le reste du site marche même si la carte est indisponible.
+let chargement = null;
 function chargerCarte() {
-  return window.L ? Promise.resolve() : new Promise((ok, non) => {
+  return chargement ??= new Promise((ok, non) => {
     const css = el('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='; css.crossOrigin = '';
     const js = el('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; js.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='; js.crossOrigin = '';
-    js.onload = ok; js.onerror = () => { js.remove(); non(); }; document.head.append(css, js);
+    js.onload = ok; js.onerror = () => { js.remove(); chargement = null; non(); }; document.head.append(css, js);
   });
 }
+
+const fondIGN = () => L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', {maxZoom:18, attribution:'© IGN'});
 
 async function ouvrirCreation() {
   pts = {depart:null, sommet:null, etapes:[]}; nomAuto = ''; apercuNo++;
@@ -329,7 +376,7 @@ async function ouvrirCreation() {
   try { await chargerCarte(); } catch { $('#carte').textContent = 'Carte indisponible sans connexion.'; return; }
   if (!carte) {
     carte = L.map('carte').setView([45.5, 4], 6);
-    L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', {maxZoom:18, attribution:'© IGN'}).addTo(carte);
+    fondIGN().addTo(carte);
     couche = L.layerGroup().addTo(carte);
     carte.on('click', e => placer($('[name=cible]:checked').value, e.latlng.lat, e.latlng.lng));
   } else carte.setView([45.5, 4], 6);
@@ -409,6 +456,9 @@ $('#valider-creation').onclick = async () => {
   } catch (e) { message('⚠ ' + e.message); if (numero === apercuNo) b.disabled = false; }
 };
 
+$('#voir-france').onclick = () => carteCols?.fitBounds(FRANCE);
+$('#voir-tous').onclick = () => { const t = donnees.cols.flatMap(c => c.trace || []); if (t.length) carteCols?.fitBounds(t, {padding:[30, 30]}); };
+$('#voir-col').onclick = () => { const t = donnees.cols.find(c => c.nom === choisi)?.trace; if (t) carteCols?.fitBounds(t, {padding:[30, 30]}); };
 $('#supprimer').onclick = supprimer;
 $('#reafficher').onclick = async () => { await appel('/api/afficher-masques'); calculer(); };
 $('#exporter').onclick = async () => {

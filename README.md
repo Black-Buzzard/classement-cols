@@ -33,13 +33,17 @@ Tout vient des services gratuits de l'IGN (Géoplateforme), en France uniquement
 
 Ces données sont sous Licence Ouverte 2.0 : la source doit rester citée, ce que fait le bas de la page.
 
+## La carte
+
+La carte montre le tracé de chaque col, avec son rang au sommet. Le tracé est enregistré avec le col (champ `trace` de `donnees.js`, une liste de points latitude, longitude), simplifié à 10 m près pour rester léger. Il sert seulement au dessin, jamais au calcul du score. Un col sans tracé reste classé mais n'apparaît pas sur la carte : il faut le supprimer puis l'ajouter à nouveau.
+
 ## Les fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | La page : affichage, réglages, graphique, fenêtre « Ajouter un col ». |
+| `index.html` | La page : affichage, réglages, carte, graphique, fenêtre « Ajouter un col ». |
 | `moteur.js` | Le calcul du score, les appels à l'IGN et l'enregistrement dans le navigateur. |
-| `donnees.js` | Le classement publié : les réglages par défaut et le profil d'altitude de chaque col. |
+| `donnees.js` | Le classement publié : les réglages par défaut et le profil d'altitude et le tracé de chaque col. |
 
 Les visiteurs peuvent changer les réglages, ajouter des cols et masquer des cols publiés. Tout cela reste dans leur navigateur et ne modifie jamais le site.
 
@@ -49,3 +53,21 @@ Les visiteurs peuvent changer les réglages, ajouter des cols et masquer des col
 2. Cliquez sur **Télécharger pour publier** : vous obtenez un nouveau `donnees.js`.
 3. Sur GitHub, ouvrez le dépôt, cliquez sur **Add file**, puis **Upload files**, déposez ce fichier et validez avec **Commit changes**.
 4. Après une ou deux minutes, le site affiche le nouveau classement.
+
+## Modifier le site
+
+Modifiez `index.html` ou `moteur.js`, directement sur GitHub (icône crayon) ou sur votre ordinateur. Pour essayer en local, lancez un petit serveur dans le dossier du projet, par exemple `python3 -m http.server`, puis ouvrez `http://localhost:8000`. Ouvrir `index.html` par double-clic peut bloquer certaines fonctions.
+
+Repères dans le code :
+
+- formule du score : fonction `detailTranches` dans `moteur.js` ;
+- lissage et découpage en tranches : `lisser` et `reechantillonner` ;
+- carte des cols : fonction `situer` dans `index.html` ;
+- couleurs des pentes : variables `--p0` à `--p5` en haut de `index.html` ;
+- réglages proposés et leurs limites : tableau `REGLAGES` en haut de `moteur.js`.
+
+Si le format de `donnees.js` change, gardez la compatibilité avec les fichiers existants ou republiez le classement.
+
+## Mise en ligne avec GitHub Pages
+
+Dans le dépôt, allez dans **Settings**, puis **Pages**. Dans **Branch**, choisissez `main` et `/ (root)`, puis **Save**. Le site est publié à l'adresse `https://pseudo.github.io/nom-du-depot/`.
