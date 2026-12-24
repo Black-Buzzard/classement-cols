@@ -53,21 +53,3 @@ Les visiteurs peuvent changer les réglages, ajouter des cols et masquer des col
 2. Cliquez sur **Télécharger pour publier** : vous obtenez un nouveau `donnees.js`.
 3. Sur GitHub, ouvrez le dépôt, cliquez sur **Add file**, puis **Upload files**, déposez ce fichier et validez avec **Commit changes**.
 4. Après une ou deux minutes, le site affiche le nouveau classement.
-
-## Modifier le site
-
-Modifiez `index.html` ou `moteur.js`, directement sur GitHub (icône crayon) ou sur votre ordinateur. Pour essayer en local, lancez un petit serveur dans le dossier du projet, par exemple `python3 -m http.server`, puis ouvrez `http://localhost:8000`. Ouvrir `index.html` par double-clic peut bloquer certaines fonctions.
-
-Repères dans le code :
-
-- formule du score : fonction `detailTranches` dans `moteur.js` ;
-- lissage et découpage en tranches : `lisser` et `reechantillonner` ;
-- carte des cols : fonction `situer` dans `index.html` ;
-- couleurs des pentes : variables `--p0` à `--p5` en haut de `index.html` ;
-- réglages proposés et leurs limites : tableau `REGLAGES` en haut de `moteur.js`.
-
-Si le format de `donnees.js` change, gardez la compatibilité avec les fichiers existants ou republiez le classement.
-
-## Mise en ligne avec GitHub Pages
-
-Dans le dépôt, allez dans **Settings**, puis **Pages**. Dans **Branch**, choisissez `main` et `/ (root)`, puis **Save**. Le site est publié à l'adresse `https://pseudo.github.io/nom-du-depot/`.
